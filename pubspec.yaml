@@ -1,0 +1,23 @@
+name: large_text_editor
+description: "A high-performance virtualized multi-paragraph Flutter text editor for very large documents with cross-paragraph selection and RTL/LTR support."
+version: 0.0.1
+topics:
+  - text-editor
+  - editor
+  - flutter
+  - rtl
+  - performance
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
