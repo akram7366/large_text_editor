@@ -1,6 +1,12 @@
 # large_text_editor
 
+[![pub package](https://img.shields.io/pub/v/large_text_editor.svg)](https://pub.dev/packages/large_text_editor)
+[![pub points](https://img.shields.io/pub/points/large_text_editor)](https://pub.dev/packages/large_text_editor/score)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A virtualized multi-paragraph plain-text editor for Flutter, built for documents with thousands or tens of thousands of paragraphs.
+
+**[Try the Live Web Demo](https://large-text-editor.akram7366.workers.dev/)** — test 5,000–50,000 paragraphs, Auto BiDi (RTL/LTR), cross-paragraph selection, and an interactive **`LargeTextEditor` vs `TextField`** benchmark directly in your browser.
 
 Standard Flutter `TextField` widgets lay out the entire document inside a single `RenderParagraph`, which degrades quickly as text grows. `large_text_editor` renders each paragraph lazily inside a centered `CustomScrollView`, allocating `TextEditingController` and `FocusNode` instances only for visible paragraphs while preserving cross-paragraph editing, selection, and keyboard navigation.
 
@@ -226,4 +232,4 @@ LargeTextEditor(
 
 ## Example
 
-See the [example](example/lib/main.dart) app for an interactive demo covering large document seeding, O(1) paragraph jumping, BiDi auto-detection, toolbar display modes, custom toolbars, sharing, and read-only mode.
+Try the [Live Web Demo](https://large-text-editor.akram7366.workers.dev/) in your browser, or run the [example](example/lib/main.dart) app locally for an interactive showcase covering large document seeding, an interactive **`LargeTextEditor` vs `TextField`** benchmark, O(1) paragraph jumping, BiDi auto-detection, toolbar display modes, custom toolbars, sharing, and read-only mode.

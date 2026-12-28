@@ -1,6 +1,8 @@
 import 'package:large_text_editor/large_text_editor.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'comparison_page.dart';
+
 void main() {
   runApp(const LargeTextEditorExampleApp());
 }
@@ -41,14 +43,31 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
   _ToolbarPreset _toolbarPreset = _ToolbarPreset.iconsAndText;
   bool _readOnly = false;
   double _fontSize = 18.0;
-  int _paragraphCount = 3;
+  int _paragraphCount = 4;
   int _selectedChars = 0;
 
   static const String _kWelcomeText =
-      'Welcome to LargeTextEditor.\n'
-      'Tap "Seed 5,000" to test virtualized scrolling and O(1) paragraph jumping, '
-      'or select across paragraphs to try the floating toolbar and share action.\n'
-      'Switch Direction to Auto BiDi, LTR, or RTL, and try Text, Icons, Icons+Text, or Custom toolbar modes.';
+      'LargeTextEditor — Live Playground\n'
+      'Built for long-form manuscripts, books, and logs with tens of thousands of paragraphs. '
+      'Tap "Seed 5,000" to load a full multi-chapter draft, or tap "vs TextField" to benchmark against Flutter\'s built-in TextField.\n'
+      'يدعم المحرر النصوص العربية والإنجليزية معاً مع اكتشاف تلقائي لاتجاه كل فقرة (Auto BiDi)، وتحديد سلس عبر الفقرات بمقابض مخصصة وشريط أدوات قابل للتخصيص.\n'
+      'Try selecting across the English and Arabic paragraphs above, switching toolbar presets, or jumping to any paragraph in O(1) time.';
+
+  static const List<String> _kEnglishParagraphs = <String>[
+    'Long-form writers, editors, and researchers routinely work with drafts spanning hundreds of thousands of words. Keeping only visible paragraphs mounted lets the viewport open massive files instantaneously while maintaining smooth 60fps scrolling.',
+    'The train slowed as it crossed the iron bridge over the river, its warm cabin lights flickering against the winter mist. Somewhere in the third carriage, an unfinished manuscript lay open beside a cooling cup of coffee.',
+    'Standard multi-line inputs lay out an entire document inside a single RenderParagraph. Every keystroke or resize forces expensive text measurement across off-screen lines, causing visible jank on mobile and web browsers.',
+    'By anchoring a CustomScrollView at the target paragraph, jumping straight to paragraph 4,000 happens in O(1) time without laying out the thousands of paragraphs above it.',
+    'Selection across virtualized boundaries requires coordinating logical document offsets, clean per-line highlight geometry, edge auto-scrolling, and clipboard operations without leaking internal state.',
+    'Outside the study window, rain traced thin silver lines down the glass while the cursor waited patiently at the start of a new chapter—ready for the next five thousand words.',
+  ];
+
+  static const List<String> _kArabicParagraphs = <String>[
+    'عند تحرير الكتب والروايات والمقالات الطويلة، يعتمد الأداء السلس على بناء الفقرات الظاهرة على الشاشة فقط دون إرهاق الذاكرة أو تجميد واجهة المستخدم أثناء الكتابة والتنقل السريع.',
+    'في زاوية هادئة من المكتبة القديمة، كانت صفحات المخطوطة تمتد أمام الكاتب كطريق طويل لا ينتهي، تتجاور فيه الأفكار والملاحظات بين العربية والإنجليزية في انسجام تام.',
+    'يتعرّف المحرر تلقائياً على اتجاه كل فقرة وفق أول حرف قوي فيها (FIRSTSTRONG)، فتصطف الفقرات العربية من اليمين إلى اليسار والفقرات الإنجليزية من اليسار إلى اليمين دون إعادة بناء بقية المستند.',
+    'مهما بلغ طول المستند — سواء خمسة آلاف فقرة أو خمسين ألفاً — يظل القفز إلى أي فصل أو تحديد نص يمتد عبر عشرات الصفحات سريعاً ومستقراً على الهاتف وسطح المكتب والويب.',
+  ];
 
   @override
   void initState() {
@@ -113,14 +132,30 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
   void _seedLargeDocument() {
     _controller.text = List<String>.generate(5000, (i) {
       final number = i + 1;
-      if (_autoDetect && i % 4 == 3) {
-        return '($number) مثال على فقرة عربية تُكتشف تلقائياً من اليمين إلى اليسار داخل مستند ثنائي الاتجاه.';
+      final chapter = (i ~/ 25) + 1;
+      final offsetInChapter = i % 25;
+
+      if (offsetInChapter == 24) {
+        return '';
       }
+      if (offsetInChapter == 0) {
+        if (_directionMode == _DirectionMode.rtl ||
+            (_autoDetect && chapter.isEven)) {
+          return 'الفصل $chapter — مسودة مستند طويل للأداء العالي';
+        }
+        return 'Chapter $chapter — Writing at Scale ($number)';
+      }
+
       if (_directionMode == _DirectionMode.rtl) {
-        return '($number) فقرة تجريبية لاختبار الأداء والتحديد عبر الفقرات في الاتجاه من اليمين إلى اليسار.';
+        final body = _kArabicParagraphs[i % _kArabicParagraphs.length];
+        return '($number) $body';
       }
-      return '($number) Sample paragraph demonstrating lazy virtualization, '
-          'cross-paragraph selection, and O(1) anchor jumping.';
+      if (_autoDetect && offsetInChapter % 3 == 0) {
+        final body = _kArabicParagraphs[i % _kArabicParagraphs.length];
+        return '($number) $body';
+      }
+      final body = _kEnglishParagraphs[i % _kEnglishParagraphs.length];
+      return '($number) $body';
     }).join('\n');
     setState(() => _selectedChars = 0);
   }
@@ -298,6 +333,18 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
                   avatar: const Icon(Icons.playlist_add, size: 18),
                   label: const Text('Seed 5,000'),
                   onPressed: _seedLargeDocument,
+                ),
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: const Icon(Icons.speed, size: 18),
+                  label: const Text('vs TextField'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const EditorComparisonPage(),
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(width: 8),
                 IconButton.outlined(
