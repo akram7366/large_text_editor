@@ -10,6 +10,7 @@ import '../controller/large_text_editor_controller.dart';
 import '../models/doc_selection.dart';
 import '../models/paragraph_item.dart';
 import '../models/toolbar_labels.dart';
+import '../utils/platform_utils.dart';
 import 'cross_selection_overlay.dart';
 import 'paragraph_field.dart';
 
@@ -257,6 +258,7 @@ class _LargeTextEditorState extends State<LargeTextEditor>
   ParagraphItem? _dragSourceItem;
   bool _isDraggingCrossSelection = false;
   bool _isDraggingCustomHandle = false;
+  bool _mobileWebPromotionScheduled = false;
   DocPosition? _dragFixedBase;
   Offset? _activeDragGlobalPos;
   Timer? _autoScrollTimer;
@@ -690,7 +692,7 @@ class _LargeTextEditorState extends State<LargeTextEditor>
         ClipboardData? data;
         try {
           data = await Clipboard.getData(Clipboard.kTextPlain);
-        } on PlatformException {
+        } on Object {
           return;
         }
         final text = data?.text;
@@ -1471,6 +1473,25 @@ class _LargeTextEditorState extends State<LargeTextEditor>
     return fallback;
   }
 
+  void _onParagraphNativeSelectionChanged(ParagraphItem item) {
+    if (!isMobileWebPlatform ||
+        !mounted ||
+        !widget.enableInteractiveSelection ||
+        !widget.promoteSingleParagraphSelection ||
+        _controller.crossSelection != null ||
+        _isDraggingCustomHandle ||
+        _downPointers.isNotEmpty ||
+        HardwareKeyboard.instance.isShiftPressed) {
+      return;
+    }
+    if (_mobileWebPromotionScheduled) return;
+    _mobileWebPromotionScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _mobileWebPromotionScheduled = false;
+      _promoteSingleParagraphSelectionIfNeeded();
+    });
+  }
+
   void _promoteSingleParagraphSelectionIfNeeded() {
     if (!mounted ||
         !widget.enableInteractiveSelection ||
@@ -1519,6 +1540,11 @@ class _LargeTextEditorState extends State<LargeTextEditor>
         extent: DocPosition(paragraphId: source.id, offset: end),
       ),
     );
+    if (isMobileWebPlatform) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _suppressNativeSelectionOverlays();
+      });
+    }
   }
 
   void _setDraggingCrossSelection(bool value) {
@@ -1680,7 +1706,8 @@ class _LargeTextEditorState extends State<LargeTextEditor>
     final shouldPromoteOnPointerUp =
         widget.enableInteractiveSelection &&
         widget.promoteSingleParagraphSelection &&
-        event is PointerUpEvent &&
+        (event is PointerUpEvent ||
+            (isMobileWebPlatform && event is PointerCancelEvent)) &&
         !hadCrossSelection &&
         !wasDraggingCrossSelection &&
         _downPointers.isEmpty;
@@ -1696,6 +1723,11 @@ class _LargeTextEditorState extends State<LargeTextEditor>
       });
     } else if (shouldPromoteOnPointerUp) {
       scheduleMicrotask(_promoteSingleParagraphSelectionIfNeeded);
+      if (isMobileWebPlatform) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _promoteSingleParagraphSelectionIfNeeded();
+        });
+      }
     }
   }
 
@@ -1843,12 +1875,14 @@ class _LargeTextEditorState extends State<LargeTextEditor>
       readOnly: widget.readOnly,
       autofocus: widget.autofocus && !_didInitialAutofocus && index == 0,
       enableInteractiveSelection: widget.enableInteractiveSelection,
+      promoteSingleParagraphSelection: widget.promoteSingleParagraphSelection,
       autoDetectDirection: widget.autoDetectDirection,
       textCapitalization: widget.textCapitalization,
       autocorrect: widget.autocorrect,
       enableSuggestions: widget.enableSuggestions,
       keyboardAppearance: widget.keyboardAppearance,
       onTextEdited: _controller.notifyContentEdited,
+      onNativeSelectionChanged: () => _onParagraphNativeSelectionChanged(item),
       onSplit: (parts, targetPartIndex, targetCursor) {
         _controller.splitParagraph(
           item,

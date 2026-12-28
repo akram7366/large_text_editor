@@ -13,6 +13,7 @@ import '../models/doc_selection.dart';
 import '../models/paragraph_item.dart';
 import '../utils/bidi_utils.dart';
 import '../utils/paragraph_input_formatter.dart';
+import '../utils/platform_utils.dart';
 import '../utils/selection_geometry.dart';
 import 'selection_painters.dart';
 
@@ -47,12 +48,14 @@ class ParagraphField extends StatefulWidget {
     this.readOnly = false,
     this.autofocus = false,
     this.enableInteractiveSelection = true,
+    this.promoteSingleParagraphSelection = false,
     this.autoDetectDirection = false,
     this.textCapitalization = TextCapitalization.none,
     this.autocorrect = true,
     this.enableSuggestions = true,
     this.keyboardAppearance,
     this.onTextEdited,
+    this.onNativeSelectionChanged,
   });
 
   /// Controller owning this paragraph.
@@ -145,6 +148,10 @@ class ParagraphField extends StatefulWidget {
   /// Whether text selection interactions are enabled.
   final bool enableInteractiveSelection;
 
+  /// Whether non-collapsed native selections in this paragraph are promoted to
+  /// cross-paragraph handles.
+  final bool promoteSingleParagraphSelection;
+
   /// Whether this paragraph automatically detects RTL/LTR direction from its
   /// first strong directional character (Android native `FIRSTSTRONG_LTR`).
   final bool autoDetectDirection;
@@ -163,6 +170,10 @@ class ParagraphField extends StatefulWidget {
 
   /// Invoked when the logical text of this paragraph changes.
   final VoidCallback? onTextEdited;
+
+  /// Invoked when the underlying [TextField] reports a non-collapsed native
+  /// selection while cross-paragraph selection is inactive.
+  final VoidCallback? onNativeSelectionChanged;
 
   @override
   State<ParagraphField> createState() => _ParagraphFieldState();
@@ -188,6 +199,7 @@ class _ParagraphFieldState extends State<ParagraphField>
       context: context,
       onKeyEvent: _handleKeyEvent,
       onTextEdited: widget.onTextEdited,
+      onNativeSelectionChanged: widget.onNativeSelectionChanged,
       isCrossSelectionActive: _isCrossSelectionActive,
       owner: this,
     );
@@ -206,6 +218,7 @@ class _ParagraphFieldState extends State<ParagraphField>
       item: widget.item,
       onSplit: widget.onSplit,
       onBackspaceAtStart: widget.onBackspaceAtStart,
+      deferEmptySentinelBackspace: isMobileWebPlatform,
     );
     _formatters = <TextInputFormatter>[_inputFormatter];
   }
@@ -224,6 +237,9 @@ class _ParagraphFieldState extends State<ParagraphField>
 
   void _onFocusChangedForKeepAlive() {
     if (!mounted) return;
+    if (isMobileWebPlatform && (_observedFocusNode?.hasFocus ?? false)) {
+      _inputFormatter.markFocusGained();
+    }
     updateKeepAlive();
   }
 
@@ -308,10 +324,12 @@ class _ParagraphFieldState extends State<ParagraphField>
     }
 
     if (itemChanged) {
+      _inputFormatter.dispose();
       widget.item.attach(
         context: context,
         onKeyEvent: _handleKeyEvent,
         onTextEdited: widget.onTextEdited,
+        onNativeSelectionChanged: widget.onNativeSelectionChanged,
         isCrossSelectionActive: _isCrossSelectionActive,
         owner: this,
       );
@@ -320,6 +338,7 @@ class _ParagraphFieldState extends State<ParagraphField>
         item: widget.item,
         onSplit: widget.onSplit,
         onBackspaceAtStart: widget.onBackspaceAtStart,
+        deferEmptySentinelBackspace: isMobileWebPlatform,
       );
       _formatters = <TextInputFormatter>[_inputFormatter];
       _currentHighlight = widget.controller.highlightRangeForParagraph(
@@ -341,6 +360,7 @@ class _ParagraphFieldState extends State<ParagraphField>
       widget.item.updateContext(
         context,
         onTextEdited: widget.onTextEdited,
+        onNativeSelectionChanged: widget.onNativeSelectionChanged,
         isCrossSelectionActive: _isCrossSelectionActive,
         owner: this,
       );
@@ -358,6 +378,7 @@ class _ParagraphFieldState extends State<ParagraphField>
     }
     _inputFormatter.onSplit = widget.onSplit;
     _inputFormatter.onBackspaceAtStart = widget.onBackspaceAtStart;
+    _inputFormatter.deferEmptySentinelBackspace = isMobileWebPlatform;
   }
 
   @override
@@ -372,6 +393,7 @@ class _ParagraphFieldState extends State<ParagraphField>
     widget.item.updateContext(
       context,
       onTextEdited: widget.onTextEdited,
+      onNativeSelectionChanged: widget.onNativeSelectionChanged,
       isCrossSelectionActive: _isCrossSelectionActive,
       owner: this,
     );
@@ -379,6 +401,7 @@ class _ParagraphFieldState extends State<ParagraphField>
 
   @override
   void dispose() {
+    _inputFormatter.dispose();
     _observedFocusNode?.removeListener(_onFocusChangedForKeepAlive);
     _observedFocusNode = null;
     if (_directionListenerAttached) {
@@ -457,6 +480,31 @@ class _ParagraphFieldState extends State<ParagraphField>
         widget.onClearPreferredCaretX?.call();
       }
 
+      // On mobile browsers, soft-keyboard Enter on an empty sentinel `<textarea>`
+      // can cause the browser IME to clear `\u200B` to `""` before inserting a
+      // newline, which would otherwise look like a sentinel backspace. Split
+      // directly on Enter and suppress any trailing DOM input echo.
+      if (isMobileWebPlatform &&
+          !widget.readOnly &&
+          !hasAnyShortcutModifier &&
+          !hasAlt &&
+          (key == LogicalKeyboardKey.enter ||
+              key == LogicalKeyboardKey.numpadEnter)) {
+        final logicalText = item.text;
+        final logicalSel = item.selection;
+        final start = logicalSel.isValid
+            ? logicalSel.start.clamp(0, logicalText.length)
+            : logicalText.length;
+        final end = logicalSel.isValid
+            ? logicalSel.end.clamp(0, logicalText.length)
+            : logicalText.length;
+        final prefix = logicalText.substring(0, start);
+        final suffix = logicalText.substring(end);
+        _inputFormatter.markEnterKeyHandled();
+        widget.controller.splitParagraph(item, <String>[prefix, suffix], 1, 0);
+        return KeyEventResult.handled;
+      }
+
       // Backspace at start of paragraph -> merge with previous paragraph.
       if (!widget.readOnly && key == LogicalKeyboardKey.backspace) {
         final controller = item.controller;
@@ -467,6 +515,7 @@ class _ParagraphFieldState extends State<ParagraphField>
             sel.isCollapsed &&
             sel.start <= logicalStartThreshold) {
           if (item.hasSentinel) {
+            _inputFormatter.cancelPendingBackspace();
             widget.onBackspaceAtStart();
             return KeyEventResult.handled;
           }
@@ -650,6 +699,11 @@ class _ParagraphFieldState extends State<ParagraphField>
     BuildContext context,
     EditableTextState editableTextState,
   ) {
+    if (isMobileWebPlatform &&
+        widget.promoteSingleParagraphSelection &&
+        !editableTextState.textEditingValue.selection.isCollapsed) {
+      return const SizedBox.shrink();
+    }
     final items = editableTextState.contextMenuButtonItems.map((buttonItem) {
       if (buttonItem.type == ContextMenuButtonType.selectAll &&
           (widget.controller.paragraphCount > 1 ||
@@ -673,7 +727,7 @@ class _ParagraphFieldState extends State<ParagraphField>
               ClipboardData? data;
               try {
                 data = await Clipboard.getData(Clipboard.kTextPlain);
-              } on PlatformException {
+              } on Object {
                 return;
               }
               final text = data?.text;
@@ -703,6 +757,7 @@ class _ParagraphFieldState extends State<ParagraphField>
     item.updateContext(
       context,
       onTextEdited: widget.onTextEdited,
+      onNativeSelectionChanged: widget.onNativeSelectionChanged,
       isCrossSelectionActive: _isCrossSelectionActive,
       owner: this,
     );

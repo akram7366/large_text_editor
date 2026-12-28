@@ -4,6 +4,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:large_text_editor/large_text_editor.dart';
+import 'package:large_text_editor/src/utils/paragraph_input_formatter.dart';
+import 'package:large_text_editor/src/utils/platform_utils.dart';
+import 'package:large_text_editor/src/utils/sentinel_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -1806,6 +1809,244 @@ void main() {
         expect(zeroDistance, 0.0);
         expect(slowDistance, greaterThan(0));
         expect(fastDistance, greaterThan(slowDistance * 2));
+      },
+    );
+  });
+
+  group('mobile web compatibility', () {
+    setUp(() {
+      debugIsMobileWebOverride = true;
+    });
+
+    tearDown(() {
+      debugIsMobileWebOverride = null;
+    });
+
+    testWidgets(
+      'Enter on non-empty and empty sentinel paragraphs creates new lines instead of deleting them',
+      (WidgetTester tester) async {
+        final controller = LargeTextEditorController(initialText: 'Hello');
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: LargeTextEditor(
+                controller: controller,
+                textDirection: TextDirection.ltr,
+              ),
+            ),
+          ),
+        );
+
+        // Focus first paragraph at end of "Hello".
+        await tester.tap(find.byType(TextField).first);
+        await tester.pumpAndSettle();
+        controller.paragraphs[0].setLogicalCursor(5);
+
+        // First Enter creates an empty sentinel paragraph.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(controller.paragraphCount, 2);
+        expect(controller.text, 'Hello\n');
+        expect(controller.paragraphs[1].hasSentinel, isTrue);
+        expect(controller.paragraphs[1].focusNode?.hasFocus, isTrue);
+
+        // Second Enter on the empty sentinel paragraph must create a 3rd
+        // paragraph rather than deleting the 2nd paragraph.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(controller.paragraphCount, 3);
+        expect(controller.text, 'Hello\n\n');
+        expect(controller.paragraphs[2].focusNode?.hasFocus, isTrue);
+
+        // Backspace on the empty 3rd paragraph still merges back to 2 lines.
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pumpAndSettle();
+        expect(controller.paragraphCount, 2);
+        expect(controller.text, 'Hello\n');
+      },
+    );
+
+    test('deferred mobile web sentinel backspace avoids false delete when IME clears sentinel before newline', () async {
+      final item = ParagraphItem(id: 1, hasSentinel: true, initialText: '');
+      var backspaceCount = 0;
+      List<String>? splitParts;
+
+      final formatter = ParagraphInputFormatter(
+        item: item,
+        onSplit: (parts, _, _) => splitParts = parts,
+        onBackspaceAtStart: () => backspaceCount++,
+        deferEmptySentinelBackspace: true,
+      );
+      addTearDown(formatter.dispose);
+
+      const oldVal = TextEditingValue(
+        text: kBackspaceSentinel,
+        selection: TextSelection.collapsed(offset: 1),
+      );
+
+      // Step 1: Mobile IME transiently clears lone sentinel to "".
+      final afterClear = formatter.formatEditUpdate(
+        oldVal,
+        const TextEditingValue(
+          text: '',
+          selection: TextSelection.collapsed(offset: 0),
+        ),
+      );
+      expect(afterClear.text, kBackspaceSentinel);
+      expect(backspaceCount, 0);
+
+      // Step 2: Newline arrives right after (cancelling the deferred merge).
+      formatter.formatEditUpdate(
+        oldVal,
+        const TextEditingValue(
+          text: '\n',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(backspaceCount, 0);
+      expect(splitParts, <String>['', '']);
+
+      // Step 3: Genuine soft-keyboard backspace with no follow-up newline
+      // still triggers merge after the short delay.
+      formatter.formatEditUpdate(
+        oldVal,
+        const TextEditingValue(
+          text: '',
+          selection: TextSelection.collapsed(offset: 0),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(backspaceCount, 1);
+    });
+
+    test('newline inserted before sentinel strips stray sentinel and composing prevents false backspace', () {
+      final item = ParagraphItem(id: 2, hasSentinel: true, initialText: 'abc');
+      List<String>? splitParts;
+      var targetPart = -1;
+      var targetCursor = -1;
+
+      final formatter = ParagraphInputFormatter(
+        item: item,
+        onSplit: (parts, partIndex, cursor) {
+          splitParts = parts;
+          targetPart = partIndex;
+          targetCursor = cursor;
+        },
+        onBackspaceAtStart: () {},
+      );
+      addTearDown(formatter.dispose);
+
+      // Active composing on lone sentinel is not a backspace.
+      expect(
+        isSentinelBackspace(
+          const TextEditingValue(
+            text: kBackspaceSentinel,
+            selection: TextSelection.collapsed(offset: 1),
+            composing: TextRange(start: 0, end: 1),
+          ),
+          const TextEditingValue(
+            text: '',
+            selection: TextSelection.collapsed(offset: 0),
+          ),
+        ),
+        isFalse,
+      );
+
+      // Enter inserted at raw offset 0 before the sentinel must not leak
+      // '\u200B' into the second paragraph.
+      formatter.formatEditUpdate(
+        const TextEditingValue(
+          text: '${kBackspaceSentinel}abc',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+        const TextEditingValue(
+          text: '\n${kBackspaceSentinel}abc',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      expect(splitParts, <String>['', 'abc']);
+      expect(targetPart, 1);
+      expect(targetCursor, 0);
+    });
+
+    testWidgets(
+      'delayed native selection and PointerCancelEvent promote to cross-paragraph handles that drag across paragraphs',
+      (WidgetTester tester) async {
+        final controller = LargeTextEditorController(
+          initialText: 'First paragraph text\nSecond paragraph text',
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 300,
+                child: LargeTextEditor(
+                  controller: controller,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // 1) Simulate async mobile browser DOM selectionchange updating
+        // TextEditingController.selection after pointer up/cancel.
+        final p0 = controller.paragraphs[0];
+        p0.controller!.selection = const TextSelection(
+          baseOffset: 0,
+          extentOffset: 5,
+        );
+        await tester.pumpAndSettle();
+
+        expect(controller.crossSelection, isNotNull);
+        expect(controller.getSelectedText(), 'First');
+        expect(find.byKey(LargeTextEditorKeys.startHandle), findsOneWidget);
+        expect(find.byKey(LargeTextEditorKeys.endHandle), findsOneWidget);
+        expect(
+          find.byKey(LargeTextEditorKeys.selectionToolbar),
+          findsOneWidget,
+        );
+
+        // 2) Dragging endHandle crosses smoothly into the second paragraph.
+        final endHandleCenter = tester.getCenter(
+          find.byKey(LargeTextEditorKeys.endHandle),
+        );
+        final secondFieldCenter = tester.getCenter(
+          find.byType(TextField).at(1),
+        );
+        final drag = await tester.startGesture(endHandleCenter);
+        await drag.moveTo(secondFieldCenter);
+        await tester.pumpAndSettle();
+        await drag.up();
+        await tester.pumpAndSettle();
+
+        expect(controller.getSelectedText(), contains('\n'));
+        expect(controller.getNormalizedCrossSelection()?.endIndex, 1);
+
+        // 3) PointerCancelEvent after touch selection also promotes cleanly.
+        controller.clearCrossSelection();
+        await tester.pumpAndSettle();
+
+        final firstFieldCenter = tester.getCenter(find.byType(TextField).first);
+        final touch = await tester.startGesture(
+          firstFieldCenter,
+          kind: PointerDeviceKind.touch,
+        );
+        p0.controller!.selection = const TextSelection(
+          baseOffset: 6,
+          extentOffset: 15,
+        );
+        await touch.cancel();
+        await tester.pumpAndSettle();
+
+        expect(controller.crossSelection, isNotNull);
+        expect(controller.getSelectedText(), 'paragraph');
       },
     );
   });

@@ -48,6 +48,7 @@ class ParagraphItem {
   BuildContext? _context;
   VoidCallback? _controllerListener;
   VoidCallback? _onTextEdited;
+  VoidCallback? _onNativeSelectionChanged;
   bool Function()? _isCrossSelectionActive;
   bool _isSyncing = false;
   String? _pendingFormattedText;
@@ -93,6 +94,7 @@ class ParagraphItem {
     required BuildContext context,
     required FocusOnKeyEventCallback onKeyEvent,
     VoidCallback? onTextEdited,
+    VoidCallback? onNativeSelectionChanged,
     bool Function()? isCrossSelectionActive,
     Object? owner,
   }) {
@@ -102,6 +104,7 @@ class ParagraphItem {
     }
     _context = context;
     _onTextEdited = onTextEdited;
+    _onNativeSelectionChanged = onNativeSelectionChanged;
     _isCrossSelectionActive = isCrossSelectionActive;
     if (_controller != null && _focusNode != null) {
       _focusNode!.onKeyEvent = onKeyEvent;
@@ -146,7 +149,11 @@ class ParagraphItem {
         return;
       }
 
-      if (hasSentinel && current.text.startsWith(kBackspaceSentinel)) {
+      final isComposing =
+          current.composing.isValid && !current.composing.isCollapsed;
+      if (!isComposing &&
+          hasSentinel &&
+          current.text.startsWith(kBackspaceSentinel)) {
         final clamped = clampSentinelSelection(
           current.selection,
           current.text.length,
@@ -163,6 +170,11 @@ class ParagraphItem {
         _text = logicalNow;
         _lastNotifiedText = logicalNow;
         _onTextEdited?.call();
+      }
+
+      final latestSel = controller.selection;
+      if (latestSel.isValid && !latestSel.isCollapsed) {
+        _onNativeSelectionChanged?.call();
       }
     }
 
@@ -185,6 +197,7 @@ class ParagraphItem {
   void updateContext(
     BuildContext context, {
     VoidCallback? onTextEdited,
+    VoidCallback? onNativeSelectionChanged,
     bool Function()? isCrossSelectionActive,
     Object? owner,
   }) {
@@ -197,6 +210,9 @@ class ParagraphItem {
     _context = context;
     if (onTextEdited != null) {
       _onTextEdited = onTextEdited;
+    }
+    if (onNativeSelectionChanged != null) {
+      _onNativeSelectionChanged = onNativeSelectionChanged;
     }
     if (isCrossSelectionActive != null) {
       _isCrossSelectionActive = isCrossSelectionActive;
@@ -246,6 +262,7 @@ class ParagraphItem {
     }
 
     _onTextEdited = null;
+    _onNativeSelectionChanged = null;
     _isCrossSelectionActive = null;
     _context = null;
   }

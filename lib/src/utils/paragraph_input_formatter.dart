@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../models/paragraph_item.dart';
@@ -18,6 +20,7 @@ class ParagraphInputFormatter extends TextInputFormatter {
     required this.item,
     required this.onSplit,
     required this.onBackspaceAtStart,
+    this.deferEmptySentinelBackspace = false,
   });
 
   /// Paragraph associated with this formatter.
@@ -29,12 +32,70 @@ class ParagraphInputFormatter extends TextInputFormatter {
   /// Invoked when the leading sentinel is deleted via soft-keyboard backspace.
   VoidCallback onBackspaceAtStart;
 
+  /// Whether deleting a lone leading sentinel on an empty paragraph should be
+  /// briefly deferred to avoid false merges when mobile web IMEs clear `\u200B`
+  /// right before emitting a newline.
+  bool deferEmptySentinelBackspace;
+
+  DateTime? _suppressAfterEnterUntil;
+  DateTime? _ignoreInitialEmptySentinelUntil;
+  Timer? _pendingSentinelBackspaceTimer;
+
+  static const Duration _kEnterSuppressionWindow = Duration(milliseconds: 250);
+  static const Duration _kInitialFocusGraceWindow = Duration(milliseconds: 50);
+  static const Duration _kDeferredBackspaceDelay = Duration(milliseconds: 60);
+
+  /// Suppresses trailing DOM `<textarea>` newline or sentinel-deletion echoes
+  /// after an Enter key event was already handled directly.
+  void markEnterKeyHandled() {
+    cancelPendingBackspace();
+    _suppressAfterEnterUntil = DateTime.now().add(_kEnterSuppressionWindow);
+  }
+
+  /// Briefly ignores a spurious empty DOM sync immediately after focusing a
+  /// freshly mounted sentinel paragraph on mobile web.
+  void markFocusGained() {
+    _ignoreInitialEmptySentinelUntil = DateTime.now().add(
+      _kInitialFocusGraceWindow,
+    );
+  }
+
+  /// Cancels any deferred soft-keyboard sentinel backspace merge.
+  void cancelPendingBackspace() {
+    _pendingSentinelBackspaceTimer?.cancel();
+    _pendingSentinelBackspaceTimer = null;
+  }
+
+  /// Releases any active timer held by this formatter.
+  void dispose() {
+    cancelPendingBackspace();
+  }
+
+  bool get _isWithinEnterSuppression {
+    final until = _suppressAfterEnterUntil;
+    if (until == null) return false;
+    if (DateTime.now().isBefore(until)) return true;
+    _suppressAfterEnterUntil = null;
+    return false;
+  }
+
+  bool get _isWithinInitialFocusGrace {
+    final until = _ignoreInitialEmptySentinelUntil;
+    if (until == null) return false;
+    if (DateTime.now().isBefore(until)) return true;
+    _ignoreInitialEmptySentinelUntil = null;
+    return false;
+  }
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    if (item.isRemoved) return oldValue;
+    if (item.isRemoved) {
+      cancelPendingBackspace();
+      return oldValue;
+    }
 
     final hasSentinel = item.hasSentinel;
     final hasLeadingSentinel =
@@ -45,7 +106,11 @@ class ParagraphInputFormatter extends TextInputFormatter {
     if (sentinelOk &&
         !newValue.text.contains('\n') &&
         !newValue.text.contains('\r')) {
+      cancelPendingBackspace();
       if (!hasSentinel) return newValue;
+      if (newValue.composing.isValid && !newValue.composing.isCollapsed) {
+        return newValue;
+      }
       final clampedSelection = clampSentinelSelection(
         newValue.selection,
         newValue.text.length,
@@ -60,9 +125,27 @@ class ParagraphInputFormatter extends TextInputFormatter {
     if (hasSentinel &&
         !hasLeadingSentinel &&
         isSentinelBackspace(oldValue, newValue)) {
+      if (_isWithinEnterSuppression || _isWithinInitialFocusGrace) {
+        return oldValue;
+      }
+      if (deferEmptySentinelBackspace && oldValue.text == kBackspaceSentinel) {
+        cancelPendingBackspace();
+        _pendingSentinelBackspaceTimer = Timer(_kDeferredBackspaceDelay, () {
+          _pendingSentinelBackspaceTimer = null;
+          if (!item.isRemoved) {
+            onBackspaceAtStart();
+          }
+        });
+        return oldValue;
+      }
+      cancelPendingBackspace();
       onBackspaceAtStart();
       return oldValue;
     }
+
+    // Any other edit (e.g. a newline arriving right after a mobile web IME
+    // cleared the lone sentinel) cancels a pending deferred backspace.
+    cancelPendingBackspace();
 
     // Full text replacement without line breaks (e.g., IME replace-all):
     // restore the sentinel without merging the paragraph.
@@ -81,15 +164,47 @@ class ParagraphInputFormatter extends TextInputFormatter {
       );
     }
 
+    // Ignore trailing browser DOM newline echo if Enter was already split via
+    // key event handling.
+    if (_isWithinEnterSuppression) {
+      return oldValue;
+    }
+
     // Enter key or multi-line paste: normalize CRLF/CR and split paragraphs.
-    final logicalText = hasLeadingSentinel
+    var logicalText = hasLeadingSentinel
         ? newValue.text.substring(1)
         : newValue.text;
     final rawCursor = newValue.selection.end >= 0
         ? newValue.selection.end
         : newValue.text.length;
-    final logicalCursor = (hasLeadingSentinel ? rawCursor - 1 : rawCursor)
-        .clamp(0, logicalText.length);
+    var logicalCursor = (hasLeadingSentinel ? rawCursor - 1 : rawCursor).clamp(
+      0,
+      logicalText.length,
+    );
+
+    // If a browser inserted a newline before the leading sentinel (e.g.
+    // "\n\u200B"), strip any stray sentinel characters so they never leak into
+    // newly created paragraphs.
+    if (hasSentinel &&
+        !hasLeadingSentinel &&
+        logicalText.contains(kBackspaceSentinel)) {
+      final cleaned = StringBuffer();
+      var removedBeforeCursor = 0;
+      for (var i = 0; i < logicalText.length; i++) {
+        if (logicalText.codeUnitAt(i) == 0x200B) {
+          if (i < logicalCursor) {
+            removedBeforeCursor++;
+          }
+          continue;
+        }
+        cleaned.writeCharCode(logicalText.codeUnitAt(i));
+      }
+      logicalText = cleaned.toString();
+      logicalCursor = (logicalCursor - removedBeforeCursor).clamp(
+        0,
+        logicalText.length,
+      );
+    }
 
     final hasCarriageReturn = logicalText.contains('\r');
     final normalized = hasCarriageReturn

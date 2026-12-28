@@ -11,6 +11,9 @@ const String kBackspaceSentinel = '\u200B';
 /// leading [kBackspaceSentinel].
 bool isSentinelBackspace(TextEditingValue oldValue, TextEditingValue newValue) {
   if (!oldValue.text.startsWith(kBackspaceSentinel)) return false;
+  if (oldValue.composing.isValid && !oldValue.composing.isCollapsed) {
+    return false;
+  }
   if (newValue.text.length != oldValue.text.length - 1) return false;
   final sel = oldValue.selection;
   if (!sel.isValid || sel.baseOffset > 1 || sel.extentOffset > 1) return false;

@@ -340,7 +340,7 @@ class LargeTextEditorController extends ChangeNotifier {
     if (selected.isNotEmpty) {
       try {
         await Clipboard.setData(ClipboardData(text: selected));
-      } on PlatformException {
+      } on Object {
         return;
       }
     }
@@ -362,7 +362,7 @@ class LargeTextEditorController extends ChangeNotifier {
     if (selected.isNotEmpty) {
       try {
         await Clipboard.setData(ClipboardData(text: selected));
-      } on PlatformException {
+      } on Object {
         return;
       }
     }
@@ -378,7 +378,7 @@ class LargeTextEditorController extends ChangeNotifier {
     ClipboardData? data;
     try {
       data = await Clipboard.getData(Clipboard.kTextPlain);
-    } on PlatformException {
+    } on Object {
       return;
     }
     if (_isDisposed || crossSelection != selectionSnapshot) return;
