@@ -2302,61 +2302,55 @@ void main() {
       },
     );
 
-    test(
-      'ParagraphInputFormatter preserves IME composing range when restoring sentinel',
-      () {
-        final item = ParagraphItem(id: 1, hasSentinel: true, initialText: '');
-        final formatter = ParagraphInputFormatter(
-          item: item,
-          onSplit: (_, _, _) {},
-          onBackspaceAtStart: () {},
-        );
-        addTearDown(formatter.dispose);
+    test('ParagraphInputFormatter preserves IME composing range when restoring sentinel', () {
+      final item = ParagraphItem(id: 1, hasSentinel: true, initialText: '');
+      final formatter = ParagraphInputFormatter(
+        item: item,
+        onSplit: (_, _, _) {},
+        onBackspaceAtStart: () {},
+      );
+      addTearDown(formatter.dispose);
 
-        final formatted = formatter.formatEditUpdate(
-          const TextEditingValue(
-            text: kBackspaceSentinel,
-            selection: TextSelection.collapsed(offset: 1),
-          ),
-          const TextEditingValue(
-            text: 'hello',
-            selection: TextSelection.collapsed(offset: 5),
-            composing: TextRange(start: 0, end: 5),
-          ),
-        );
+      final formatted = formatter.formatEditUpdate(
+        const TextEditingValue(
+          text: kBackspaceSentinel,
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+        const TextEditingValue(
+          text: 'hello',
+          selection: TextSelection.collapsed(offset: 5),
+          composing: TextRange(start: 0, end: 5),
+        ),
+      );
 
-        expect(formatted.text, '${kBackspaceSentinel}hello');
-        expect(formatted.selection, const TextSelection.collapsed(offset: 6));
-        expect(formatted.composing, const TextRange(start: 1, end: 6));
-      },
-    );
+      expect(formatted.text, '${kBackspaceSentinel}hello');
+      expect(formatted.selection, const TextSelection.collapsed(offset: 6));
+      expect(formatted.composing, const TextRange(start: 1, end: 6));
+    });
 
-    test(
-      'mountedItems is unmodifiable and NormalizedDocSelection supports value equality',
-      () {
-        final controller = LargeTextEditorController(initialText: 'A\nB');
-        addTearDown(controller.dispose);
+    test('mountedItems is unmodifiable and NormalizedDocSelection supports value equality', () {
+      final controller = LargeTextEditorController(initialText: 'A\nB');
+      addTearDown(controller.dispose);
 
-        expect(
-          () => (controller.mountedItems as Set<ParagraphItem>).clear(),
-          throwsUnsupportedError,
-        );
+      expect(
+        () => (controller.mountedItems as Set<ParagraphItem>).clear(),
+        throwsUnsupportedError,
+      );
 
-        const a = NormalizedDocSelection(
-          start: DocPosition(paragraphId: 0, offset: 1),
-          end: DocPosition(paragraphId: 1, offset: 2),
-          startIndex: 0,
-          endIndex: 1,
-        );
-        const b = NormalizedDocSelection(
-          start: DocPosition(paragraphId: 0, offset: 1),
-          end: DocPosition(paragraphId: 1, offset: 2),
-          startIndex: 0,
-          endIndex: 1,
-        );
-        expect(a, equals(b));
-        expect(a.hashCode, equals(b.hashCode));
-      },
-    );
+      const a = NormalizedDocSelection(
+        start: DocPosition(paragraphId: 0, offset: 1),
+        end: DocPosition(paragraphId: 1, offset: 2),
+        startIndex: 0,
+        endIndex: 1,
+      );
+      const b = NormalizedDocSelection(
+        start: DocPosition(paragraphId: 0, offset: 1),
+        end: DocPosition(paragraphId: 1, offset: 2),
+        startIndex: 0,
+        endIndex: 1,
+      );
+      expect(a, equals(b));
+      expect(a.hashCode, equals(b.hashCode));
+    });
   });
 }

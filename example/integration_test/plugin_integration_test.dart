@@ -6,16 +6,15 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('LargeTextEditor renders and selects paragraphs',
-      (WidgetTester tester) async {
+  testWidgets('LargeTextEditor renders and selects paragraphs', (
+    WidgetTester tester,
+  ) async {
     final controller = LargeTextEditorController(initialText: 'Line 1\nLine 2');
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: LargeTextEditor(controller: controller),
-        ),
+        home: Scaffold(body: LargeTextEditor(controller: controller)),
       ),
     );
 

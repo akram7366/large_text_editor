@@ -364,7 +364,7 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
           ),
           const Divider(height: 1),
           Expanded(
-            child:  LargeTextEditor(
+            child: LargeTextEditor(
               controller: _controller,
               scrollController: _scrollController,
               textDirection: _baseDirection,
@@ -479,9 +479,8 @@ class _JumpToParagraphDialogState extends State<_JumpToParagraphDialog> {
         ),
         FilledButton(
           onPressed: () {
-            Navigator.of(
-              context,
-            ).pop(int.tryParse(_inputController.text.trim()));
+            Navigator.of(context)
+                .pop(int.tryParse(_inputController.text.trim()));
           },
           child: const Text('Jump'),
         ),

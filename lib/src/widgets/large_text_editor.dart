@@ -68,10 +68,7 @@ class LargeTextEditor extends StatefulWidget {
          'Provide either controller or initialText, not both.',
        ),
        assert(autoScrollSpeed >= 0, 'autoScrollSpeed must be non-negative.'),
-       assert(
-         paragraphSpacing >= 0,
-         'paragraphSpacing must be non-negative.',
-       ),
+       assert(paragraphSpacing >= 0, 'paragraphSpacing must be non-negative.'),
        assert(
          bottomTapAreaHeight >= 0,
          'bottomTapAreaHeight must be non-negative.',
