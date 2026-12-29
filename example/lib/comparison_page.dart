@@ -56,7 +56,7 @@ class _EditorComparisonPageState extends State<EditorComparisonPage>
     'Long-form writers, translators, and log inspectors routinely open files containing hundreds of thousands of words. Keeping only visible paragraphs mounted lets the editor open massive drafts instantaneously while preserving smooth 60fps scrolling.',
     'The evening express slowed across the iron bridge as warm cabin lights reflected off the dark river below. Inside the quiet third carriage, a novelist scrolled smoothly through five hundred pages of revisions without a single dropped frame.',
     'Standard Flutter TextField widgets lay out the entire document inside a single RenderParagraph. As text grows past a few thousand lines, layout, hit-testing, and every single keystroke become noticeably sluggish.',
-    'With CustomScrollView.center anchoring, jumping directly to the middle of a 50,000-paragraph draft executes in O(1) time without measuring the tens of thousands of paragraphs above the viewport.',
+    'By anchoring the viewport directly at the target position, jumping straight to the middle of a 50,000-paragraph draft happens instantly without measuring the tens of thousands of paragraphs above it.',
     'Even when mixing right-to-left Arabic prose with left-to-right technical notes, per-paragraph BiDi detection keeps alignment crisp and natural without rebuilding neighboring paragraphs.',
   ];
 

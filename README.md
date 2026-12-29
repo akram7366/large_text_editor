@@ -10,10 +10,20 @@ A virtualized multi-paragraph plain-text editor for Flutter, built for documents
 
 Standard Flutter `TextField` widgets lay out the entire document inside a single `RenderParagraph`, which degrades quickly as text grows. `large_text_editor` renders each paragraph lazily inside a centered `CustomScrollView`, allocating `TextEditingController` and `FocusNode` instances only for visible paragraphs while preserving cross-paragraph editing, selection, and keyboard navigation.
 
+## Preview
+
+| `LargeTextEditor` vs `TextField` | Cross-Paragraph Selection | Per-Paragraph Auto BiDi |
+| :---: | :---: | :---: |
+| ![Benchmark demo](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.gif) | ![Cross-paragraph selection demo](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/selection_demo.gif) | ![Auto BiDi demo](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_demo.gif) |
+
+| 15,000 Paragraphs Benchmark | English & Arabic Selection |
+| :---: | :---: |
+| ![LargeTextEditor 28ms vs Standard TextField 11085ms on 15k lines](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.webp) | ![Cross-paragraph selection across English and Arabic with custom toolbar](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_selection.webp) |
+
 ## Features
 
 - **Virtualized paragraph lifecycle** — Off-screen paragraphs store only their plain `String` and `TextSelection`. Controllers and focus nodes are created on mount and disposed on unmount.
-- **O(1) anchor jumping** — Jump directly to any paragraph (`controller.jumpToParagraph(index)`) using `CustomScrollView.center` without laying out intermediate paragraphs.
+- **Instant paragraph jumping** — Jump directly to any paragraph (`controller.jumpToParagraph(index)`) without lagging or laying out intermediate text (ideal for search results, bookmarks, or chapters).
 - **Cross-paragraph selection** — Long-press drag, mouse drag, and keyboard selection across paragraphs with RTL/LTR teardrop handles and edge auto-scrolling.
 - **Per-paragraph BiDi detection** — Optional `autoDetectDirection` matches Android `FIRSTSTRONG_LTR` behavior, automatically aligning mixed Arabic/Hebrew and English/Latin paragraphs without rebuilding siblings.
 - **Customizable selection toolbar** — Switch between `text`, `icons`, and `iconsAndText` display modes, localize labels via `LargeTextEditorLabels`, wire up an optional `onShare` button, or supply a custom `selectionToolbarBuilder`.
@@ -101,7 +111,7 @@ LargeTextEditor(
 
 ### Very large documents (recommended: `addContentListener`)
 
-> **Performance note:** `onChanged` joins every paragraph into a single `String` on every keystroke (`O(N)`). If your document can grow to thousands or tens of thousands of paragraphs, omit `onChanged` and attach a lightweight content listener with a debounce timer, reading `controller.text` only when saving:
+> **Performance note:** `onChanged` joins every paragraph into a single `String` on every keystroke. If your document can grow to thousands or tens of thousands of paragraphs, omit `onChanged` and attach a lightweight content listener with a debounce timer, reading `controller.text` only when saving:
 
 ```dart
 @override
@@ -130,7 +140,7 @@ void dispose() {
 ### Jumping directly to a paragraph
 
 ```dart
-// Jump straight to paragraph 5,000 in O(1) time.
+// Jump straight to paragraph 5,000 instantly.
 _controller.jumpToParagraph(5000, logicalOffset: 0);
 ```
 
@@ -206,7 +216,7 @@ LargeTextEditor(
 | `Ctrl`/`Cmd` + `Shift` + `ArrowLeft`/`ArrowRight` | Extend cross-paragraph selection by word |
 | `PageUp` / `PageDown` (`+ Shift`) | Navigate or extend selection by viewport page |
 | `Ctrl` + `Home`/`End` (`Cmd` + `Up`/`Down` on macOS) | Jump or extend selection to start/end of document |
-| `Ctrl`/`Cmd` + `A` | Select entire document in O(1) |
+| `Ctrl`/`Cmd` + `A` | Select entire document instantly |
 | `Ctrl`/`Cmd` + `C` / `X` / `V` | Copy, cut, or paste across paragraphs |
 | `Backspace` at offset 0 / `Delete` at paragraph end | Merge with previous or next paragraph |
 | `Escape` | Collapse active cross-paragraph selection |
@@ -249,11 +259,11 @@ LargeTextEditor(
 - `paragraphs` — Unmodifiable view of all `ParagraphItem`s in document order.
 - `paragraphCount` — Total number of paragraphs.
 - `clear()` — Resets the document to a single empty paragraph.
-- `jumpToParagraph(index, {logicalOffset})` — O(1) jump and focus.
+- `jumpToParagraph(index, {logicalOffset})` — Instantly jump to and focus any paragraph.
 - `selectAll()` / `clearCrossSelection()` / `getSelectedText()` — Cross-paragraph selection control.
 - `copyCrossSelection()` / `cutCrossSelection()` / `pasteCrossSelection()` / `deleteCrossSelection()` / `replaceCrossSelection(text)` — Clipboard and selection edits.
-- `addContentListener(cb)` / `removeContentListener(cb)` — Lightweight edit notifications without O(N) string concatenation.
+- `addContentListener(cb)` / `removeContentListener(cb)` — Lightweight edit notifications without joining the full document text.
 
 ## Example
 
-Try the [Live Web Demo](https://large-text-editor.akram7366.workers.dev/) in your browser, or run the [example](example/lib/main.dart) app locally for an interactive showcase covering large document seeding, an interactive **`LargeTextEditor` vs `TextField`** benchmark, O(1) paragraph jumping, BiDi auto-detection, toolbar display modes, custom toolbars, sharing, and read-only mode.
+Try the [Live Web Demo](https://large-text-editor.akram7366.workers.dev/) in your browser, or run the [example](example/lib/main.dart) app locally for an interactive showcase covering large document seeding, an interactive **`LargeTextEditor` vs `TextField`** benchmark, instant paragraph jumping, BiDi auto-detection, toolbar display modes, custom toolbars, sharing, and read-only mode.

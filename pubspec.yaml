@@ -10,6 +10,16 @@ topics:
   - rtl
   - performance
 
+screenshots:
+  - description: 'LargeTextEditor (28 ms) vs Standard Flutter TextField (11,085 ms) on 15,000 paragraphs.'
+    path: screenshots/benchmark.webp
+  - description: 'Cross-paragraph selection across English and Arabic paragraphs (Auto BiDi) with custom toolbar.'
+    path: screenshots/bidi_selection.webp
+  - description: 'Live benchmark comparing LargeTextEditor against Standard TextField.'
+    path: screenshots/benchmark.gif
+  - description: 'Real-time per-paragraph Auto BiDi (RTL/LTR) detection while typing.'
+    path: screenshots/bidi_demo.gif
+
 environment:
   sdk: ^3.14.0
   flutter: '>=3.27.0'

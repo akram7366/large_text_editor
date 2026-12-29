@@ -1,0 +1,26 @@
+# Standard build, IDE, and tooling artifacts (mirrors .gitignore since .pubignore overrides it).
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+**/build/
+**/coverage/
+**/doc/api/
+/pubspec.lock
+example/pubspec.lock
+example/android/.gradle/
+example/android/local.properties
+
+# Raw screen recordings and large demo assets (hosted via GitHub raw URLs in README).
+media/
+screenshots/selection_demo.gif
