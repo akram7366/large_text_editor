@@ -68,6 +68,9 @@ class _NotesPageState extends State<NotesPage> {
           hintText: 'Start typing...',
           style: const TextStyle(fontSize: 18, height: 1.55),
           toolbarDisplayMode: LargeTextToolbarDisplayMode.iconsAndText,
+          onChanged: (text) {
+            debugPrint('Document length: ${text.length}');
+          },
           onShare: (selectedText) {
             // Forward selectedText to share_plus or a custom share sheet.
           },
@@ -81,11 +84,24 @@ class _NotesPageState extends State<NotesPage> {
 }
 ```
 
-## Working with Very Large Documents
+## Listening to Changes & Very Large Documents
 
-### Avoid joining the entire document on every keystroke
+### Basic usage with `onChanged`
 
-Passing `onChanged` joins every paragraph into a single `String` on every edit, which is O(N). For very large documents, attach a lightweight content listener and debounce reading `controller.text`:
+For small to medium documents, pass `onChanged` just like a standard Flutter `TextField` to receive the full document text whenever it changes:
+
+```dart
+LargeTextEditor(
+  controller: _controller,
+  onChanged: (fullText) {
+    // Handle updated document text.
+  },
+)
+```
+
+### Very large documents (recommended: `addContentListener`)
+
+> **Performance note:** `onChanged` joins every paragraph into a single `String` on every keystroke (`O(N)`). If your document can grow to thousands or tens of thousands of paragraphs, omit `onChanged` and attach a lightweight content listener with a debounce timer, reading `controller.text` only when saving:
 
 ```dart
 @override
@@ -100,6 +116,14 @@ void _scheduleAutoSave() {
     final fullText = _controller.text;
     saveDraft(fullText);
   });
+}
+
+@override
+void dispose() {
+  _debounceTimer?.cancel();
+  _controller.removeContentListener(_scheduleAutoSave);
+  _controller.dispose();
+  super.dispose();
 }
 ```
 
