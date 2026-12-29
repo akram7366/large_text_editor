@@ -14,11 +14,11 @@ Standard Flutter `TextField` widgets lay out the entire document inside a single
 
 | `LargeTextEditor` vs `TextField` | Cross-Paragraph Selection | Per-Paragraph Auto BiDi |
 | :---: | :---: | :---: |
-| ![Benchmark demo](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.gif) | ![Cross-paragraph selection demo](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/selection_demo.gif) | ![Auto BiDi demo](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_demo.gif) |
+| <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.gif" width="250" alt="Benchmark demo" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/selection_demo.gif" width="250" alt="Cross-paragraph selection demo" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_demo.gif" width="250" alt="Auto BiDi demo" /> |
 
 | 15,000 Paragraphs Benchmark | English & Arabic Selection |
 | :---: | :---: |
-| ![LargeTextEditor 28ms vs Standard TextField 11085ms on 15k lines](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.webp) | ![Cross-paragraph selection across English and Arabic with custom toolbar](https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_selection.webp) |
+| <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.webp" width="260" alt="LargeTextEditor 28ms vs Standard TextField 11085ms on 15k lines" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_selection.webp" width="260" alt="Cross-paragraph selection across English and Arabic with custom toolbar" /> |
 
 ## Features
 
@@ -213,7 +213,7 @@ LargeTextEditor(
 | `ArrowUp` / `ArrowDown` | Move across lines and paragraphs, preserving horizontal column |
 | `ArrowLeft` / `ArrowRight` | Step across paragraph boundaries at start/end |
 | `Shift` + Arrow keys | Extend or shrink selection across paragraphs |
-| `Ctrl`/`Cmd` + `Shift` + `ArrowLeft`/`ArrowRight` | Extend cross-paragraph selection by word |
+| `Ctrl` + `Shift` + `ArrowLeft`/`ArrowRight` (`Option` + `Shift` on macOS) | Extend cross-paragraph selection by word |
 | `PageUp` / `PageDown` (`+ Shift`) | Navigate or extend selection by viewport page |
 | `Ctrl` + `Home`/`End` (`Cmd` + `Up`/`Down` on macOS) | Jump or extend selection to start/end of document |
 | `Ctrl`/`Cmd` + `A` | Select entire document instantly |

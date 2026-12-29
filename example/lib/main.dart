@@ -160,44 +160,33 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
     setState(() => _selectedChars = 0);
   }
 
+  int _selectedCharCount(LargeTextEditorController controller) {
+    final norm = controller.getNormalizedCrossSelection();
+    if (norm == null) return 0;
+    final paragraphs = controller.paragraphs;
+    var total = 0;
+    for (var i = norm.startIndex; i <= norm.endIndex; i++) {
+      final len = paragraphs[i].text.length;
+      final start = i == norm.startIndex ? norm.start.offset.clamp(0, len) : 0;
+      final end = i == norm.endIndex ? norm.end.offset.clamp(0, len) : len;
+      if (start < end) {
+        total += end - start;
+      }
+      if (i < norm.endIndex) {
+        total += 1;
+      }
+    }
+    return total;
+  }
+
   Future<void> _showJumpDialog() async {
-    final inputController = TextEditingController(
-      text: '${(_paragraphCount / 2).round().clamp(1, _paragraphCount)}',
-    );
     final target = await showDialog<int>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Jump to Paragraph'),
-          content: TextField(
-            controller: inputController,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: 'Paragraph number (1 - $_paragraphCount)',
-              border: const OutlineInputBorder(),
-            ),
-            onSubmitted: (value) {
-              Navigator.of(context).pop(int.tryParse(value.trim()));
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.of(context)
-                    .pop(int.tryParse(inputController.text.trim()));
-              },
-              child: const Text('Jump'),
-            ),
-          ],
-        );
-      },
+      builder: (context) => _JumpToParagraphDialog(
+        paragraphCount: _paragraphCount,
+        initialTarget: (_paragraphCount / 2).round().clamp(1, _paragraphCount),
+      ),
     );
-    inputController.dispose();
 
     if (target != null && mounted) {
       _controller.jumpToParagraph((target - 1).clamp(0, _paragraphCount - 1));
@@ -222,7 +211,7 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
     LargeTextEditorController controller,
   ) {
     final scheme = Theme.of(context).colorScheme;
-    final selectedLength = controller.getSelectedText().length;
+    final selectedLength = _selectedCharCount(controller);
     return Material(
       elevation: 6,
       borderRadius: BorderRadius.circular(24),
@@ -375,7 +364,7 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
           ),
           const Divider(height: 1),
           Expanded(
-            child: LargeTextEditor(
+            child:  LargeTextEditor(
               controller: _controller,
               scrollController: _scrollController,
               textDirection: _baseDirection,
@@ -395,11 +384,12 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
                 setState(() => _paragraphCount = count);
               },
               onSelectionChanged: (selection) {
-                setState(() {
-                  _selectedChars = selection == null
-                      ? 0
-                      : _controller.getSelectedText().length;
-                });
+                final nextChars = selection == null
+                    ? 0
+                    : _selectedCharCount(_controller);
+                if (nextChars != _selectedChars) {
+                  setState(() => _selectedChars = nextChars);
+                }
               },
             ),
           ),
@@ -434,6 +424,68 @@ class _EditorDemoPageState extends State<EditorDemoPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _JumpToParagraphDialog extends StatefulWidget {
+  const _JumpToParagraphDialog({
+    required this.paragraphCount,
+    required this.initialTarget,
+  });
+
+  final int paragraphCount;
+  final int initialTarget;
+
+  @override
+  State<_JumpToParagraphDialog> createState() => _JumpToParagraphDialogState();
+}
+
+class _JumpToParagraphDialogState extends State<_JumpToParagraphDialog> {
+  late final TextEditingController _inputController;
+
+  @override
+  void initState() {
+    super.initState();
+    _inputController = TextEditingController(text: '${widget.initialTarget}');
+  }
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Jump to Paragraph'),
+      content: TextField(
+        controller: _inputController,
+        keyboardType: TextInputType.number,
+        autofocus: true,
+        decoration: InputDecoration(
+          labelText: 'Paragraph number (1 - ${widget.paragraphCount})',
+          border: const OutlineInputBorder(),
+        ),
+        onSubmitted: (value) {
+          Navigator.of(context).pop(int.tryParse(value.trim()));
+        },
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            Navigator.of(
+              context,
+            ).pop(int.tryParse(_inputController.text.trim()));
+          },
+          child: const Text('Jump'),
+        ),
+      ],
     );
   }
 }

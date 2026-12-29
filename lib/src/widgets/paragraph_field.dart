@@ -480,12 +480,17 @@ class _ParagraphFieldState extends State<ParagraphField>
         widget.onClearPreferredCaretX?.call();
       }
 
+      final composing = item.controller?.value.composing;
+      final isComposing =
+          composing != null && composing.isValid && !composing.isCollapsed;
+
       // On mobile browsers, soft-keyboard Enter on an empty sentinel `<textarea>`
       // can cause the browser IME to clear `\u200B` to `""` before inserting a
       // newline, which would otherwise look like a sentinel backspace. Split
       // directly on Enter and suppress any trailing DOM input echo.
       if (isMobileWebPlatform &&
           !widget.readOnly &&
+          !isComposing &&
           !hasAnyShortcutModifier &&
           !hasAlt &&
           (key == LogicalKeyboardKey.enter ||
@@ -506,7 +511,9 @@ class _ParagraphFieldState extends State<ParagraphField>
       }
 
       // Backspace at start of paragraph -> merge with previous paragraph.
-      if (!widget.readOnly && key == LogicalKeyboardKey.backspace) {
+      if (!widget.readOnly &&
+          !isComposing &&
+          key == LogicalKeyboardKey.backspace) {
         final controller = item.controller;
         if (controller == null) return KeyEventResult.ignored;
         final sel = controller.selection;
@@ -648,7 +655,9 @@ class _ParagraphFieldState extends State<ParagraphField>
       // forward (+1) and ArrowLeft to logical backward (-1) in both LTR and
       // RTL, so boundary crossing must match that same logical direction to
       // avoid trapping the caret at the paragraph edge.
+      final allowAltHorizontal = defaultTargetPlatform == TargetPlatform.macOS;
       if (!hw.isMetaPressed &&
+          (!hasAlt || allowAltHorizontal) &&
           (key == LogicalKeyboardKey.arrowLeft ||
               key == LogicalKeyboardKey.arrowRight)) {
         final sel = item.controller?.selection;
@@ -704,10 +713,12 @@ class _ParagraphFieldState extends State<ParagraphField>
         !editableTextState.textEditingValue.selection.isCollapsed) {
       return const SizedBox.shrink();
     }
+    var hasSelectAll = false;
     final items = editableTextState.contextMenuButtonItems.map((buttonItem) {
       if (buttonItem.type == ContextMenuButtonType.selectAll &&
           (widget.controller.paragraphCount > 1 ||
               widget.item.text.isNotEmpty)) {
+        hasSelectAll = true;
         return ContextMenuButtonItem(
           type: ContextMenuButtonType.selectAll,
           label: buttonItem.label,
@@ -743,6 +754,20 @@ class _ParagraphFieldState extends State<ParagraphField>
       }
       return buttonItem;
     }).toList();
+
+    if (!hasSelectAll &&
+        widget.enableInteractiveSelection &&
+        widget.controller.paragraphCount > 1) {
+      items.add(
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.selectAll,
+          onPressed: () {
+            editableTextState.hideToolbar();
+            widget.controller.selectAll();
+          },
+        ),
+      );
+    }
 
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: editableTextState.contextMenuAnchors,

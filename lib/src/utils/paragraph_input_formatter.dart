@@ -157,10 +157,20 @@ class ParagraphInputFormatter extends TextInputFormatter {
         1,
         restoredText.length,
       );
+      final restoredComposing =
+          newValue.composing.isValid && !newValue.composing.isCollapsed
+          ? TextRange(
+              start: (newValue.composing.start + 1).clamp(
+                1,
+                restoredText.length,
+              ),
+              end: (newValue.composing.end + 1).clamp(1, restoredText.length),
+            )
+          : TextRange.empty;
       return TextEditingValue(
         text: restoredText,
         selection: restoredSelection,
-        composing: TextRange.empty,
+        composing: restoredComposing,
       );
     }
 

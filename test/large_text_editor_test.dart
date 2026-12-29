@@ -2050,4 +2050,313 @@ void main() {
       },
     );
   });
+
+  group('regression tests for full library audit', () {
+    testWidgets(
+      'clearing cross-selection while dragging a handle stops auto-scroll and keeps pointer input unlocked',
+      (WidgetTester tester) async {
+        final scrollController = ScrollController();
+        addTearDown(scrollController.dispose);
+        final controller = LargeTextEditorController(
+          initialText: List<String>.generate(
+            60,
+            (i) => 'Paragraph ${i + 1} content for handle clear test',
+          ).join('\n'),
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 260,
+                child: LargeTextEditor(
+                  controller: controller,
+                  scrollController: scrollController,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        controller.setCrossSelection(
+          DocSelection(
+            base: DocPosition(
+              paragraphId: controller.paragraphs[0].id,
+              offset: 0,
+            ),
+            extent: DocPosition(
+              paragraphId: controller.paragraphs[2].id,
+              offset: 5,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final endHandleCenter = tester.getCenter(
+          find.byKey(LargeTextEditorKeys.endHandle),
+        );
+        final gesture = await tester.startGesture(endHandleCenter);
+        await gesture.moveTo(const Offset(200, 250));
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Clear selection externally while handle drag & auto-scroll are active.
+        controller.clearCrossSelection();
+        await tester.pump();
+        final offsetAfterClear = scrollController.offset;
+
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+
+        // Selection must stay cleared and auto-scroll must remain stopped.
+        expect(controller.crossSelection, isNull);
+        expect(controller.isCrossSelectionActive.value, isFalse);
+        expect(scrollController.offset, offsetAfterClear);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        // Editor must still respond to normal taps (not permanently locked).
+        controller.selectAll();
+        await tester.pumpAndSettle();
+        expect(controller.crossSelection, isNotNull);
+
+        final visibleRect = controller.mountedItems.first
+            .getGlobalEditableRect()!;
+        await tester.tapAt(visibleRect.center);
+        await tester.pumpAndSettle();
+        expect(controller.crossSelection, isNull);
+      },
+    );
+
+    testWidgets(
+      'unmounting LargeTextEditor with internal controller mid-handle-drag does not throw',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 300,
+                child: LargeTextEditor(
+                  initialText: 'First line\nSecond line',
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final field = tester.widget<ParagraphField>(
+          find.byType(ParagraphField).first,
+        );
+        field.controller.selectAll();
+        await tester.pumpAndSettle();
+
+        final endHandleCenter = tester.getCenter(
+          find.byKey(LargeTextEditorKeys.endHandle),
+        );
+        final gesture = await tester.startGesture(endHandleCenter);
+        // Drag end handle back to start so norm.isCollapsed becomes true.
+        final startHandleCenter = tester.getCenter(
+          find.byKey(LargeTextEditorKeys.startHandle),
+        );
+        await gesture.moveTo(startHandleCenter);
+        await tester.pump();
+
+        // Unmount editor while handle drag is still active.
+        await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'setting invalid DocSelection clears selection instead of locking editor',
+      (WidgetTester tester) async {
+        final controller = LargeTextEditorController(initialText: 'One\nTwo');
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: LargeTextEditor(
+                controller: controller,
+                textDirection: TextDirection.ltr,
+              ),
+            ),
+          ),
+        );
+
+        controller.setCrossSelection(
+          const DocSelection(
+            base: DocPosition(paragraphId: 99999, offset: 0),
+            extent: DocPosition(paragraphId: 99998, offset: 1),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(controller.crossSelection, isNull);
+        expect(controller.isCrossSelectionActive.value, isFalse);
+      },
+    );
+
+    testWidgets(
+      'releasing mouse cross-selection drag back at starting point clears collapsed selection',
+      (WidgetTester tester) async {
+        final controller = LargeTextEditorController(
+          initialText: 'Alpha line\nBeta line',
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: LargeTextEditor(
+                controller: controller,
+                textDirection: TextDirection.ltr,
+              ),
+            ),
+          ),
+        );
+
+        final p0Rect = controller.paragraphs[0].getGlobalEditableRect()!;
+        final p1Rect = controller.paragraphs[1].getGlobalEditableRect()!;
+        final startPoint = Offset(p0Rect.left + 20, p0Rect.center.dy);
+
+        final gesture = await tester.startGesture(
+          startPoint,
+          kind: PointerDeviceKind.mouse,
+          buttons: kPrimaryMouseButton,
+        );
+        await gesture.moveTo(Offset(p1Rect.left + 20, p1Rect.center.dy));
+        await tester.pump();
+        expect(controller.crossSelection, isNotNull);
+
+        // Drag back to the exact starting point and release.
+        await gesture.moveTo(startPoint);
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(controller.crossSelection, isNull);
+        expect(find.byKey(LargeTextEditorKeys.selectionToolbar), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'pre-mount jumpToParagraph and controller.text replacement scroll reset work cleanly',
+      (WidgetTester tester) async {
+        final scrollController = ScrollController();
+        addTearDown(scrollController.dispose);
+        final controller = LargeTextEditorController(
+          initialText: List<String>.generate(
+            120,
+            (i) => 'Line ${i + 1} content',
+          ).join('\n'),
+        );
+        addTearDown(controller.dispose);
+
+        // Call jumpToParagraph before LargeTextEditor is mounted.
+        controller.jumpToParagraph(60, logicalOffset: 4);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 260,
+                child: LargeTextEditor(
+                  controller: controller,
+                  scrollController: scrollController,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(controller.paragraphs[60].isAttached, isTrue);
+        expect(controller.paragraphs[60].focusNode?.hasFocus, isTrue);
+        expect(controller.paragraphs[60].selection.baseOffset, 4);
+
+        // Scroll away, then replace entire document via controller.text = ...
+        scrollController.jumpTo(300);
+        await tester.pumpAndSettle();
+        expect(scrollController.offset, 300);
+
+        controller.text = List<String>.generate(
+          80,
+          (i) => 'Replacement ${i + 1}',
+        ).join('\n');
+        await tester.pumpAndSettle();
+
+        expect(scrollController.offset, 0.0);
+        expect(controller.paragraphs.first.isAttached, isTrue);
+      },
+    );
+
+    test(
+      'ParagraphInputFormatter preserves IME composing range when restoring sentinel',
+      () {
+        final item = ParagraphItem(id: 1, hasSentinel: true, initialText: '');
+        final formatter = ParagraphInputFormatter(
+          item: item,
+          onSplit: (_, _, _) {},
+          onBackspaceAtStart: () {},
+        );
+        addTearDown(formatter.dispose);
+
+        final formatted = formatter.formatEditUpdate(
+          const TextEditingValue(
+            text: kBackspaceSentinel,
+            selection: TextSelection.collapsed(offset: 1),
+          ),
+          const TextEditingValue(
+            text: 'hello',
+            selection: TextSelection.collapsed(offset: 5),
+            composing: TextRange(start: 0, end: 5),
+          ),
+        );
+
+        expect(formatted.text, '${kBackspaceSentinel}hello');
+        expect(formatted.selection, const TextSelection.collapsed(offset: 6));
+        expect(formatted.composing, const TextRange(start: 1, end: 6));
+      },
+    );
+
+    test(
+      'mountedItems is unmodifiable and NormalizedDocSelection supports value equality',
+      () {
+        final controller = LargeTextEditorController(initialText: 'A\nB');
+        addTearDown(controller.dispose);
+
+        expect(
+          () => (controller.mountedItems as Set<ParagraphItem>).clear(),
+          throwsUnsupportedError,
+        );
+
+        const a = NormalizedDocSelection(
+          start: DocPosition(paragraphId: 0, offset: 1),
+          end: DocPosition(paragraphId: 1, offset: 2),
+          startIndex: 0,
+          endIndex: 1,
+        );
+        const b = NormalizedDocSelection(
+          start: DocPosition(paragraphId: 0, offset: 1),
+          end: DocPosition(paragraphId: 1, offset: 2),
+          startIndex: 0,
+          endIndex: 1,
+        );
+        expect(a, equals(b));
+        expect(a.hashCode, equals(b.hashCode));
+      },
+    );
+  });
 }

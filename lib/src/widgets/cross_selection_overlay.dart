@@ -466,7 +466,10 @@ class _CrossSelectionOverlayState extends State<CrossSelectionOverlay> {
     );
     final double toolbarTop;
     if (topmostTextY - toolbarHeight - 10 >= 8) {
-      toolbarTop = topmostTextY - toolbarHeight - 10;
+      toolbarTop = (topmostTextY - toolbarHeight - 10).clamp(
+        8.0,
+        maxToolbarTop,
+      );
     } else if (bottommostHandleY + 6 + toolbarHeight <= stackSize.height - 8) {
       toolbarTop = bottommostHandleY + 6;
     } else {

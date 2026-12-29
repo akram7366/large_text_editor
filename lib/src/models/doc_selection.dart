@@ -73,6 +73,17 @@ class NormalizedDocSelection {
 
   /// Whether [start] and [end] refer to the same position.
   bool get isCollapsed => startIndex == endIndex && start.offset == end.offset;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NormalizedDocSelection &&
+      other.start == start &&
+      other.end == end &&
+      other.startIndex == startIndex &&
+      other.endIndex == endIndex;
+
+  @override
+  int get hashCode => Object.hash(start, end, startIndex, endIndex);
 }
 
 /// Character range to highlight inside a single paragraph.

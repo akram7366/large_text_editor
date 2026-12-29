@@ -5,6 +5,7 @@ import 'dart:collection';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meta/meta.dart';
 
 import '../models/doc_selection.dart';
 import '../models/paragraph_item.dart';
@@ -23,8 +24,14 @@ class LargeTextEditorController extends ChangeNotifier {
   final Set<VoidCallback> _contentListeners = <VoidCallback>{};
   Map<int, int>? _idToIndex;
   int _nextId = 0;
+  int _documentEpoch = 0;
   late int _anchorId;
   bool _isDisposed = false;
+
+  /// Monotonically increasing counter bumped whenever the entire document is
+  /// replaced via [text] or [clear].
+  @internal
+  int get documentEpoch => _documentEpoch;
 
   /// Paragraph identifier awaiting focus after a split, merge, or jump.
   int? pendingFocusId;
@@ -52,8 +59,9 @@ class LargeTextEditorController extends ChangeNotifier {
   List<ParagraphItem> get paragraphs =>
       UnmodifiableListView<ParagraphItem>(_paragraphs);
 
-  /// Currently mounted (visible / cached) paragraph items.
-  Iterable<ParagraphItem> get mountedItems => _mountedItems;
+  /// Currently mounted (visible / cached) paragraph items (unmodifiable view).
+  Iterable<ParagraphItem> get mountedItems =>
+      UnmodifiableSetView<ParagraphItem>(_mountedItems);
 
   /// Total number of paragraphs in the document.
   int get paragraphCount => _paragraphs.length;
@@ -87,6 +95,7 @@ class LargeTextEditorController extends ChangeNotifier {
     clearCrossSelection();
     clearPendingFocus();
     _initParagraphs(value);
+    _documentEpoch++;
     notifyListeners();
     notifyContentEdited();
   }
@@ -218,10 +227,21 @@ class LargeTextEditorController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   /// Sets or clears the active cross-paragraph [selection].
+  ///
+  /// If [selection] references a paragraph ID that is no longer present in the
+  /// document, the selection is cleared so editing cannot get stuck in an
+  /// inactive overlay state.
   void setCrossSelection(DocSelection? selection) {
-    if (crossSelectionNotifier.value == selection) return;
-    crossSelectionNotifier.value = selection;
-    final active = selection != null;
+    if (_isDisposed) return;
+    var effective = selection;
+    if (effective != null &&
+        (indexOfId(effective.base.paragraphId) == null ||
+            indexOfId(effective.extent.paragraphId) == null)) {
+      effective = null;
+    }
+    if (crossSelectionNotifier.value == effective) return;
+    crossSelectionNotifier.value = effective;
+    final active = effective != null;
     if (isCrossSelectionActive.value != active) {
       isCrossSelectionActive.value = active;
     }

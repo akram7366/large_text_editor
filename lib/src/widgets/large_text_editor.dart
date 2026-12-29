@@ -67,7 +67,15 @@ class LargeTextEditor extends StatefulWidget {
          controller == null || initialText == null,
          'Provide either controller or initialText, not both.',
        ),
-       assert(autoScrollSpeed >= 0, 'autoScrollSpeed must be non-negative.');
+       assert(autoScrollSpeed >= 0, 'autoScrollSpeed must be non-negative.'),
+       assert(
+         paragraphSpacing >= 0,
+         'paragraphSpacing must be non-negative.',
+       ),
+       assert(
+         bottomTapAreaHeight >= 0,
+         'bottomTapAreaHeight must be non-negative.',
+       );
 
   /// External controller for reading or mutating the document programmatically.
   ///
@@ -242,6 +250,7 @@ class _LargeTextEditorState extends State<LargeTextEditor>
   bool _focusCallbackScheduled = false;
   int _focusAnchorAttempts = 0;
   int _lastParagraphCount = 0;
+  int _lastDocumentEpoch = 0;
   bool _dismissedKeyboardOnBackground = false;
   bool _didInitialAutofocus = false;
   double? _preferredCaretGlobalX;
@@ -290,6 +299,7 @@ class _LargeTextEditorState extends State<LargeTextEditor>
 
   void _attachController(LargeTextEditorController controller) {
     _lastParagraphCount = controller.paragraphCount;
+    _lastDocumentEpoch = controller.documentEpoch;
     controller.addListener(_onControllerChanged);
     controller.addContentListener(_onContentEdited);
     controller.isCrossSelectionActive.addListener(
@@ -297,6 +307,19 @@ class _LargeTextEditorState extends State<LargeTextEditor>
     );
     controller.crossSelectionNotifier.addListener(_onSelectionNotifierChanged);
     _syncSelectionFocusAbility();
+    if (controller.pendingFocusId != null) {
+      _schedulePendingFocus();
+    }
+    if (controller.isCrossSelectionActive.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            identical(_controller, controller) &&
+            controller.isCrossSelectionActive.value &&
+            !_selectionFocusNode.hasFocus) {
+          _selectionFocusNode.requestFocus();
+        }
+      });
+    }
   }
 
   void _detachController(LargeTextEditorController controller) {
@@ -353,6 +376,12 @@ class _LargeTextEditorState extends State<LargeTextEditor>
           });
         }
       }
+    }
+
+    if (!oldWidget.autofocus && widget.autofocus && !_didInitialAutofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _didInitialAutofocus = true;
+      });
     }
 
     if (oldWidget.enableInteractiveSelection &&
@@ -412,6 +441,9 @@ class _LargeTextEditorState extends State<LargeTextEditor>
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
         _stopAutoScroll();
+        _isDraggingCustomHandle = false;
+        _downPointers.clear();
+        _resetPointerDragState();
         _dismissActiveKeyboardSession();
       case AppLifecycleState.resumed:
         if (_dismissedKeyboardOnBackground) {
@@ -436,6 +468,18 @@ class _LargeTextEditorState extends State<LargeTextEditor>
   }
 
   void _onControllerChanged() {
+    _pageNavigationToken++;
+    if (_controller.documentEpoch != _lastDocumentEpoch) {
+      _lastDocumentEpoch = _controller.documentEpoch;
+      if (_scrollController.hasClients &&
+          _scrollController.positions.length == 1) {
+        final pos = _scrollController.position;
+        final target = 0.0.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+        if ((pos.pixels - target).abs() > 0.5) {
+          _scrollController.jumpTo(target);
+        }
+      }
+    }
     if (_controller.pendingFocusId != null) {
       _schedulePendingFocus();
     }
@@ -465,8 +509,15 @@ class _LargeTextEditorState extends State<LargeTextEditor>
     _syncSelectionFocusAbility();
     if (_controller.isCrossSelectionActive.value) {
       _selectionFocusNode.requestFocus();
-    } else if (_selectionFocusNode.hasPrimaryFocus) {
-      _selectionFocusNode.unfocus();
+    } else {
+      _isDraggingCustomHandle = false;
+      _setDraggingCrossSelection(false);
+      _dragFixedBase = null;
+      _activeDragGlobalPos = null;
+      _stopAutoScroll();
+      if (_selectionFocusNode.hasPrimaryFocus) {
+        _selectionFocusNode.unfocus();
+      }
     }
   }
 
@@ -688,21 +739,7 @@ class _LargeTextEditorState extends State<LargeTextEditor>
     }
 
     if (hasPrimaryShortcut && !hasShift && key == LogicalKeyboardKey.keyV) {
-      unawaited(() async {
-        ClipboardData? data;
-        try {
-          data = await Clipboard.getData(Clipboard.kTextPlain);
-        } on Object {
-          return;
-        }
-        final text = data?.text;
-        if (mounted &&
-            !widget.readOnly &&
-            text != null &&
-            _controller.crossSelection != null) {
-          _controller.replaceCrossSelection(text);
-        }
-      }());
+      unawaited(_controller.pasteCrossSelection());
       return KeyEventResult.handled;
     }
 
@@ -1715,12 +1752,22 @@ class _LargeTextEditorState extends State<LargeTextEditor>
     _resetPointerDragState();
 
     if (wasDraggingCrossSelection) {
-      // Ensure any late onLongPressEnd / onDragSelectionEnd callbacks from the
-      // source TextField cannot re-open native selection highlights or menus.
-      scheduleMicrotask(_suppressNativeSelectionOverlays);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _suppressNativeSelectionOverlays();
-      });
+      final norm = _controller.getNormalizedCrossSelection();
+      if (norm != null && norm.isCollapsed) {
+        _controller.clearCrossSelection();
+        _controller.focusParagraphAt(
+          norm.start.paragraphId,
+          norm.startIndex,
+          norm.start.offset,
+        );
+      } else {
+        // Ensure any late onLongPressEnd / onDragSelectionEnd callbacks from the
+        // source TextField cannot re-open native selection highlights or menus.
+        scheduleMicrotask(_suppressNativeSelectionOverlays);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _suppressNativeSelectionOverlays();
+        });
+      }
     } else if (shouldPromoteOnPointerUp) {
       scheduleMicrotask(_promoteSingleParagraphSelectionIfNeeded);
       if (isMobileWebPlatform) {
@@ -1754,6 +1801,7 @@ class _LargeTextEditorState extends State<LargeTextEditor>
     _dragFixedBase = null;
     _activeDragGlobalPos = null;
     _stopAutoScroll();
+    if (!mounted) return;
 
     final norm = _controller.getNormalizedCrossSelection();
     if (norm != null && norm.isCollapsed) {

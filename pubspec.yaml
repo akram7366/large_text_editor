@@ -22,7 +22,7 @@ screenshots:
 
 environment:
   sdk: ^3.14.0
-  flutter: '>=3.27.0'
+  flutter: '>=3.47.0'
 
 dependencies:
   flutter:

@@ -52,7 +52,8 @@ class ParagraphItem {
   bool Function()? _isCrossSelectionActive;
   bool _isSyncing = false;
   String? _pendingFormattedText;
-  final Set<Object> _owners = <Object>{};
+  final Map<Object, _ParagraphOwnerBinding> _ownerBindings =
+      <Object, _ParagraphOwnerBinding>{};
   Object? _activeOwner;
 
   /// Whether this paragraph currently has an attached controller and focus node.
@@ -99,7 +100,13 @@ class ParagraphItem {
     Object? owner,
   }) {
     if (owner != null) {
-      _owners.add(owner);
+      _ownerBindings[owner] = _ParagraphOwnerBinding(
+        context: context,
+        onKeyEvent: onKeyEvent,
+        onTextEdited: onTextEdited,
+        onNativeSelectionChanged: onNativeSelectionChanged,
+        isCrossSelectionActive: isCrossSelectionActive,
+      );
       _activeOwner = owner;
     }
     _context = context;
@@ -188,6 +195,9 @@ class ParagraphItem {
   /// Clears the cached [BuildContext] when the widget temporarily deactivates
   /// (e.g. during anchor jumps or sliver recycling before `dispose`).
   void clearContext({Object? owner}) {
+    if (owner != null) {
+      _ownerBindings[owner]?.context = null;
+    }
     if (owner == null || identical(_activeOwner, owner)) {
       _context = null;
     }
@@ -201,11 +211,24 @@ class ParagraphItem {
     bool Function()? isCrossSelectionActive,
     Object? owner,
   }) {
-    if (owner != null && _owners.contains(owner)) {
-      _activeOwner = owner;
-    }
-    if (owner != null && !identical(_activeOwner, owner)) {
-      return;
+    if (owner != null) {
+      final binding = _ownerBindings[owner];
+      if (binding != null) {
+        binding.context = context;
+        if (onTextEdited != null) {
+          binding.onTextEdited = onTextEdited;
+        }
+        if (onNativeSelectionChanged != null) {
+          binding.onNativeSelectionChanged = onNativeSelectionChanged;
+        }
+        if (isCrossSelectionActive != null) {
+          binding.isCrossSelectionActive = isCrossSelectionActive;
+        }
+        _activeOwner = owner;
+      }
+      if (!identical(_activeOwner, owner)) {
+        return;
+      }
     }
     _context = context;
     if (onTextEdited != null) {
@@ -223,18 +246,27 @@ class ParagraphItem {
   /// scrolled off screen.
   void detach({Object? owner}) {
     if (owner != null) {
-      _owners.remove(owner);
+      _ownerBindings.remove(owner);
       if (identical(_activeOwner, owner)) {
-        _activeOwner = _owners.isEmpty ? null : _owners.last;
-        if (_activeOwner == null) {
+        if (_ownerBindings.isEmpty) {
+          _activeOwner = null;
           _context = null;
+        } else {
+          final fallbackOwner = _ownerBindings.keys.last;
+          final binding = _ownerBindings[fallbackOwner]!;
+          _activeOwner = fallbackOwner;
+          _context = binding.context;
+          _onTextEdited = binding.onTextEdited;
+          _onNativeSelectionChanged = binding.onNativeSelectionChanged;
+          _isCrossSelectionActive = binding.isCrossSelectionActive;
+          _focusNode?.onKeyEvent = binding.onKeyEvent;
         }
       }
-      if (_owners.isNotEmpty) {
+      if (_ownerBindings.isNotEmpty) {
         return;
       }
     } else {
-      _owners.clear();
+      _ownerBindings.clear();
       _activeOwner = null;
     }
 
@@ -607,4 +639,20 @@ class ParagraphItem {
     if (rawStart == rawEnd) return null;
     return TextSelection(baseOffset: rawStart, extentOffset: rawEnd);
   }
+}
+
+class _ParagraphOwnerBinding {
+  _ParagraphOwnerBinding({
+    required this.context,
+    required this.onKeyEvent,
+    required this.onTextEdited,
+    required this.onNativeSelectionChanged,
+    required this.isCrossSelectionActive,
+  });
+
+  BuildContext? context;
+  FocusOnKeyEventCallback onKeyEvent;
+  VoidCallback? onTextEdited;
+  VoidCallback? onNativeSelectionChanged;
+  bool Function()? isCrossSelectionActive;
 }

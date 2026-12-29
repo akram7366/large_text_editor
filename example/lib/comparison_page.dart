@@ -89,14 +89,19 @@ class _EditorComparisonPageState extends State<EditorComparisonPage>
 
   void _selectCount(int count) {
     if (count == _paragraphCount) return;
-    _standardController?.dispose();
-    _standardController = null;
+    final previousStandard = _standardController;
     setState(() {
       _paragraphCount = count;
       _sampleText = _generateDocument(count);
+      _standardController = null;
       _standardLoaded = false;
       _standardLoadMs = null;
     });
+    if (previousStandard != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        previousStandard.dispose();
+      });
+    }
     _loadLargeEditor();
   }
 
