@@ -12,13 +12,20 @@ Standard Flutter `TextField` widgets lay out the entire document inside a single
 
 ## Preview
 
-| Benchmark | Selection | Auto&nbsp;BiDi |
-| :---: | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.gif" width="220" alt="Live benchmark comparing LargeTextEditor against Standard TextField" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/selection_demo.gif" width="220" alt="Cross-paragraph selection across English and Arabic paragraphs" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_demo.gif" width="220" alt="Real-time per-paragraph Auto BiDi detection while typing" /> |
+### Live Demos — Benchmark · Cross-Paragraph Selection · Auto BiDi
 
-| 15k Benchmark | BiDi Selection |
-| :---: | :---: |
-| <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.webp" width="220" alt="LargeTextEditor 26 ms vs Standard TextField 10,587 ms on 15,000 paragraphs" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_selection.webp" width="220" alt="Cross-paragraph selection across English and Arabic paragraphs with icon toolbar" /> |
+<p align="center">
+  <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.gif" width="220" alt="Live benchmark comparing LargeTextEditor against Standard TextField" />
+  <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/selection_demo.gif" width="220" alt="Cross-paragraph selection across English and Arabic paragraphs" />
+  <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_demo.gif" width="220" alt="Real-time per-paragraph Auto BiDi detection while typing" />
+</p>
+
+### Screenshots — 15,000 Paragraphs Benchmark · English & Arabic Selection
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.webp" width="220" alt="LargeTextEditor 26 ms vs Standard TextField 10,587 ms on 15,000 paragraphs" />
+  <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_selection.webp" width="220" alt="Cross-paragraph selection across English and Arabic paragraphs with icon toolbar" />
+</p>
 
 ## Features
 
@@ -36,7 +43,7 @@ Add `large_text_editor` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  large_text_editor: ^0.1.1
+  large_text_editor: ^0.1.2
 ```
 
 Then run:
