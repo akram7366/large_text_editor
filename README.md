@@ -12,37 +12,13 @@ Standard Flutter `TextField` widgets lay out the entire document inside a single
 
 ## Preview
 
-<table>
-  <thead>
-    <tr>
-      <th align="center" width="33%"><code>LargeTextEditor</code> vs <code>TextField</code></th>
-      <th align="center" width="33%">Cross-Paragraph Selection</th>
-      <th align="center" width="33%">Per-Paragraph Auto BiDi</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center"><img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.gif" width="220" alt="Benchmark demo" /></td>
-      <td align="center"><img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/selection_demo.gif" width="220" alt="Cross-paragraph selection demo" /></td>
-      <td align="center"><img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_demo.gif" width="220" alt="Auto BiDi demo" /></td>
-    </tr>
-  </tbody>
-</table>
+| Benchmark | Selection | Auto&nbsp;BiDi |
+| :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.gif" width="220" alt="Live benchmark comparing LargeTextEditor against Standard TextField" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/selection_demo.gif" width="220" alt="Cross-paragraph selection across English and Arabic paragraphs" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_demo.gif" width="220" alt="Real-time per-paragraph Auto BiDi detection while typing" /> |
 
-<table>
-  <thead>
-    <tr>
-      <th align="center" width="50%">15,000 Paragraphs Benchmark</th>
-      <th align="center" width="50%">English &amp; Arabic Selection</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center"><img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.webp" width="240" alt="LargeTextEditor 28ms vs Standard TextField 11085ms on 15k lines" /></td>
-      <td align="center"><img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_selection.webp" width="240" alt="Cross-paragraph selection across English and Arabic with custom toolbar" /></td>
-    </tr>
-  </tbody>
-</table>
+| 15k Benchmark | BiDi Selection |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/benchmark.webp" width="220" alt="LargeTextEditor 26 ms vs Standard TextField 10,587 ms on 15,000 paragraphs" /> | <img src="https://raw.githubusercontent.com/akram7366/large_text_editor/main/screenshots/bidi_selection.webp" width="220" alt="Cross-paragraph selection across English and Arabic paragraphs with icon toolbar" /> |
 
 ## Features
 

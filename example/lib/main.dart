@@ -20,7 +20,7 @@ class LargeTextEditorExampleApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'LargeTextEditor Example',
-      theme: ThemeData(colorSchemeSeed: Colors.purple, useMaterial3: true),
+      theme: ThemeData(colorSchemeSeed: Colors.blue, useMaterial3: true),
       home: const EditorDemoPage(),
     );
   }
