@@ -1,3 +1,11 @@
+## 0.1.3
+
+* **Changelog & package metadata:** Updated `CHANGELOG.md` with release notes for `0.1.2` and `0.1.3`.
+
+## 0.1.2
+
+* **Updated README, screenshots, and GIFs:** Replaced demo GIFs and screenshots with higher-resolution, smoother, uniform-aspect-ratio assets (`360×740` GIFs and `540×1110` WebP screenshots) and redesigned the `README.md` preview section using responsive `<p align="center">` layouts for consistent sizing across desktop and mobile.
+
 ## 0.1.1
 
 * **Selection & lifecycle stability:** Fixed edge cases where clearing cross-paragraph selection mid-drag or unmounting the editor while dragging a handle could leave pointer input locked, keep edge auto-scrolling running, or throw a use-after-dispose error. Also clears collapsed pointer-drag selections cleanly, validates `setCrossSelection` paragraph IDs, and resets active drag state when the app moves to the background.

@@ -43,7 +43,7 @@ Add `large_text_editor` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  large_text_editor: ^0.1.2
+  large_text_editor: ^0.1.3
 ```
 
 Then run:
